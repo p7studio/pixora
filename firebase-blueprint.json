@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "FocusRoom": {
+      "title": "FocusRoom",
+      "description": "A persistent, private 2-member Focus Room identified by a 10-digit numeric room code.",
+      "type": "object",
+      "properties": {
+        "passHash": {
+          "type": "string",
+          "description": "SHA-256 hex digest of room code and password for room admission verification (distinct from AES encryption key)."
+        },
+        "creatorUid": {
+          "type": "string",
+          "description": "UID of the user who created the room."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Strictly capped list of 1 to 2 authenticated member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest membership update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["passHash", "creatorUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "EncryptedTelemetrySlot": {
+      "title": "EncryptedTelemetrySlot",
+      "description": "AES-256-GCM encrypted live activity or recent-usage history slot for a room member.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Member UID owning this telemetry slot."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of room member UIDs (size 1..2) for local list query rule enforcement."
+        },
+        "enc": {
+          "type": "string",
+          "description": "Client-side AES-GCM encrypted payload (v1:base64Iv:base64Ciphertext)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest encrypted write (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["uid", "memberUids", "enc", "updatedAt"]
+    },
+    "SyncControl": {
+      "title": "SyncControl",
+      "description": "Remote sync state toggle allowing room members to pause or resume sync on the partner device.",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "description": "UID of the member whose sync state is controlled."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of room member UIDs (size 1..2)."
+        },
+        "syncEnabled": {
+          "type": "boolean",
+          "description": "Whether 6-second live telemetry sync is currently enabled for targetUid."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the member who last altered this control."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when control state changed (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["targetUid", "memberUids", "syncEnabled", "updatedBy", "updatedAt"]
+    },
+    "AppReleaseConfig": {
+      "title": "AppReleaseConfig",
+      "description": "Publicly readable release metadata for checking and linking to newer Folio builds.",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": {
+          "type": "integer",
+          "description": "Monotonically increasing Android versionCode of the latest published release."
+        },
+        "latestVersionName": {
+          "type": "string",
+          "description": "Human-readable version label shown to users (e.g. '6', '7')."
+        },
+        "releaseNotes": {
+          "type": "string",
+          "description": "Summary of changes in the latest release."
+        },
+        "downloadUrl": {
+          "type": "string",
+          "description": "HTTPS URL pointing to the external download page or release asset."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified studio publisher who updated the release metadata."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest release metadata update."
+        }
+      },
+      "required": ["latestVersionCode", "latestVersionName", "releaseNotes", "downloadUrl", "updatedBy", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in user profile storing their globally unique lowercase handle.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile."
+        },
+        "username": {
+          "type": "string",
+          "description": "Globally unique lowercase handle (3-20 alphanumeric/underscore chars)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in Profile."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether developer has blocked app access for this user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["uid", "username", "displayName", "createdAt", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Atomic uniqueness lock mapping a lowercase username to a single owner UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID of the user who holds this unique username."
+        },
+        "username": {
+          "type": "string",
+          "description": "Normalized lowercase username matching document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the username was claimed."
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "1-to-1 friend request or accepted friendship between two Folio users keyed by canonical sorted uids.",
+      "type": "object",
+      "properties": {
+        "uids": {
+          "type": "array",
+          "description": "Canonical sorted 2-element list [lowUid, highUid]."
+        },
+        "requesterUid": {
+          "type": "string",
+          "description": "UID of the user who initiated the friend request."
+        },
+        "recipientUid": {
+          "type": "string",
+          "description": "UID of the user who received the friend request."
+        },
+        "requesterUsername": {
+          "type": "string",
+          "description": "Normalized username of the requester."
+        },
+        "recipientUsername": {
+          "type": "string",
+          "description": "Normalized username of the recipient."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACCEPTED"],
+          "description": "Current friendship state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was sent."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the friendship status was updated."
+        }
+      },
+      "required": ["uids", "requesterUid", "recipientUid", "requesterUsername", "recipientUsername", "status", "createdAt", "updatedAt"]
+    },
+    "SharedBookshelf": {
+      "title": "SharedBookshelf",
+      "description": "Owner-writable, accepted-friend-readable snapshot of a user's bookshelf.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "UID of the bookshelf owner."
+        },
+        "books": {
+          "type": "array",
+          "description": "Up to 200 serialized book summaries (title, author, pages, status, notes, coverTheme)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest bookshelf sync."
+        }
+      },
+      "required": ["ownerUid", "books", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/FocusRoom" },
+      "description": "Top-level 2-member Focus Room metadata keyed by a 10-digit room code."
+    },
+    "/rooms/{roomCode}/live/{memberUid}": {
+      "schema": { "$ref": "#/entities/EncryptedTelemetrySlot" },
+      "description": "AES-GCM encrypted real-time foreground app and screen-state telemetry per member."
+    },
+    "/rooms/{roomCode}/usage/{memberUid}": {
+      "schema": { "$ref": "#/entities/EncryptedTelemetrySlot" },
+      "description": "AES-GCM encrypted ordered recent app usage summary per member."
+    },
+    "/rooms/{roomCode}/controls/{targetUid}": {
+      "schema": { "$ref": "#/entities/SyncControl" },
+      "description": "Per-member sync on/off control signal editable by room members."
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/AppReleaseConfig" },
+      "description": "Published app update metadata document ('release')."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile holding their claimed unique username."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Unique username registry guaranteeing no two users share the same handle."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "1-to-1 friend requests and accepted friendships between users."
+    },
+    "/bookshelves/{ownerUid}": {
+      "schema": { "$ref": "#/entities/SharedBookshelf" },
+      "description": "Owner-editable, accepted-friend read-only bookshelf mirror."
+    }
+  }
+}

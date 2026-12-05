@@ -1,0 +1,6 @@
+{
+  "name": "Pixora",
+  "description": "Personal reading shelf with private 2-person Focus Room sync and Light, Dark, and Brutalist UI themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,457 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPublisher() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             (
+               request.auth.token.email == 'prabhatrsingh16@gmail.com' ||
+               request.auth.token.email == 'ahmadhassanhaha1@gmail.com'
+             );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(roomCode) {
+      return roomCode is string && roomCode.matches('^[0-9]{10}$');
+    }
+
+    function isValidMemberList(members) {
+      return members is list &&
+             members.size() >= 1 &&
+             members.size() <= 2 &&
+             members[0] is string &&
+             members[0].size() >= 1 &&
+             members[0].size() <= 128 &&
+             (members.size() == 1 || (members[1] is string && members[1].size() >= 1 && members[1].size() <= 128 && members[1] != members[0]));
+    }
+
+    function isValidRoom(data) {
+      return data.passHash is string &&
+             data.passHash.size() == 64 &&
+             data.creatorUid is string &&
+             data.creatorUid.size() >= 1 &&
+             data.creatorUid.size() <= 128 &&
+             isValidMemberList(data.memberUids) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isRoomMember(roomCode) {
+      let roomPath = /databases/$(database)/documents/rooms/$(roomCode);
+      return exists(roomPath) && (request.auth.uid in get(roomPath).data.memberUids);
+    }
+
+    function isValidEncryptedSlot(data, expectedUid, maxEncSize) {
+      return data.uid is string &&
+             data.uid == expectedUid &&
+             isValidMemberList(data.memberUids) &&
+             data.enc is string &&
+             data.enc.size() >= 20 &&
+             data.enc.size() <= maxEncSize &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSyncControl(data, expectedTargetUid) {
+      return data.targetUid is string &&
+             data.targetUid == expectedTargetUid &&
+             isValidMemberList(data.memberUids) &&
+             data.syncEnabled is bool &&
+             data.updatedBy is string &&
+             data.updatedBy == request.auth.uid &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidReleaseConfig(data) {
+      return data.keys().hasAll(['latestVersionCode', 'latestVersionName', 'releaseNotes', 'downloadUrl', 'updatedBy', 'updatedAt']) &&
+             data.keys().hasOnly(['latestVersionCode', 'latestVersionName', 'releaseNotes', 'downloadUrl', 'updatedBy', 'updatedAt', 'forceUpdate', 'databaseStopped', 'minSupportedVersionCode', 'forceMessage']) &&
+             data.latestVersionCode is int &&
+             data.latestVersionCode >= 0 &&
+             data.latestVersionCode <= 100000 &&
+             data.latestVersionName is string &&
+             data.latestVersionName.size() >= 1 &&
+             data.latestVersionName.size() <= 32 &&
+             data.releaseNotes is string &&
+             data.releaseNotes.size() <= 1000 &&
+             data.downloadUrl is string &&
+             data.downloadUrl.size() <= 500 &&
+             (data.downloadUrl.size() == 0 || (data.downloadUrl.size() >= 10 && data.downloadUrl.matches('^https://.*'))) &&
+             (!('forceUpdate' in data) || data.forceUpdate is bool) &&
+             (!('databaseStopped' in data) || data.databaseStopped is bool) &&
+             (!('minSupportedVersionCode' in data) || (data.minSupportedVersionCode is int && data.minSupportedVersionCode >= 0 && data.minSupportedVersionCode <= 100000)) &&
+             (!('forceMessage' in data) || (data.forceMessage is string && data.forceMessage.size() <= 1000)) &&
+              data.updatedBy is string &&
+              data.updatedBy == request.auth.uid &&
+              data.updatedAt is timestamp &&
+              data.updatedAt <= request.time;
+    }
+
+    function isValidPopupAdConfig(data) {
+      return data.keys().hasAll(['isActive', 'adId', 'title', 'message', 'ctaLabel', 'ctaUrl', 'updatedBy', 'updatedAt']) &&
+             data.keys().hasOnly(['isActive', 'adId', 'title', 'message', 'ctaLabel', 'ctaUrl', 'updatedBy', 'updatedAt']) &&
+             data.isActive is bool &&
+             data.adId is string &&
+             data.adId.size() <= 64 &&
+             data.title is string &&
+             data.title.size() <= 100 &&
+             (!data.isActive || data.title.size() >= 1) &&
+             data.message is string &&
+             data.message.size() <= 500 &&
+             data.ctaLabel is string &&
+             data.ctaLabel.size() <= 40 &&
+             data.ctaUrl is string &&
+             data.ctaUrl.size() <= 500 &&
+             (data.ctaUrl.size() == 0 || (data.ctaUrl.size() >= 10 && data.ctaUrl.matches('^https://.*'))) &&
+             data.updatedBy is string &&
+             data.updatedBy == request.auth.uid &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidUsername(name) {
+      return name is string &&
+             name.size() >= 3 &&
+             name.size() <= 20 &&
+             name.matches('^[a-z0-9_]{3,20}$');
+    }
+
+    function friendPairId(a, b) {
+      return a < b ? (a + '_' + b) : (b + '_' + a);
+    }
+
+    function isAcceptedFriendOf(ownerUid) {
+      let pairPath = /databases/$(database)/documents/friendships/$(friendPairId(request.auth.uid, ownerUid));
+      return exists(pairPath) && get(pairPath).data.status == 'ACCEPTED';
+    }
+
+    function isValidPairId(pairId) {
+      return pairId is string &&
+             pairId.size() >= 3 &&
+             pairId.size() <= 260 &&
+             pairId.matches('^[a-zA-Z0-9_\\-]+_[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFriendship(data) {
+      return data.uids is list &&
+             data.uids.size() == 2 &&
+             isValidId(data.uids[0]) &&
+             isValidId(data.uids[1]) &&
+             data.uids[0] < data.uids[1] &&
+             data.requesterUid is string &&
+             isValidId(data.requesterUid) &&
+             data.recipientUid is string &&
+             isValidId(data.recipientUid) &&
+             data.requesterUid != data.recipientUid &&
+             (data.requesterUid in data.uids) &&
+             (data.recipientUid in data.uids) &&
+             isValidUsername(data.requesterUsername) &&
+             isValidUsername(data.recipientUsername) &&
+             (data.status == 'PENDING' || data.status == 'ACCEPTED') &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidBookshelf(data, expectedOwnerUid) {
+      return data.ownerUid is string &&
+             data.ownerUid == expectedOwnerUid &&
+             data.books is list &&
+             data.books.size() <= 200 &&
+             (data.books.size() == 0 || data.books[0] is map) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /rooms/{roomCode} {
+      // Allow signed-in user who knows the exact 10-digit roomCode to fetch room metadata for join verification
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+
+      // List queries must filter by current user membership
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       incoming().keys().hasAll(['passHash', 'creatorUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['passHash', 'creatorUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().creatorUid == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       isValidRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidRoom(incoming()) &&
+                       incoming().passHash == existing().passHash &&
+                       incoming().creatorUid == existing().creatorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                       (
+                         // Action 1: Join Room (strictly capped at 2 members)
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           existing().memberUids.size() == 1 &&
+                           incoming().memberUids.size() == 2 &&
+                           incoming().memberUids[0] == existing().memberUids[0] &&
+                           incoming().memberUids[1] == request.auth.uid
+                         ) ||
+                         // Action 2: Leave Room (when 2 members exist, remove self)
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           existing().memberUids.size() == 2 &&
+                           incoming().memberUids.size() == 1 &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           (incoming().memberUids[0] in existing().memberUids)
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       (request.auth.uid in existing().memberUids);
+
+      match /live/{memberUid} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(memberUid) && isRoomMember(roomCode);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode) && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(memberUid) &&
+                         request.auth.uid == memberUid &&
+                         incoming().keys().hasAll(['uid', 'memberUids', 'enc', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['uid', 'memberUids', 'enc', 'updatedAt']) &&
+                         isValidEncryptedSlot(incoming(), memberUid, 16384) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         isRoomMember(roomCode);
+
+        allow update: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(memberUid) &&
+                         request.auth.uid == memberUid &&
+                         incoming().uid == existing().uid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'enc', 'updatedAt']) &&
+                         isValidEncryptedSlot(incoming(), memberUid, 16384) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         isRoomMember(roomCode);
+
+        allow delete: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(memberUid) &&
+                         request.auth.uid == memberUid;
+      }
+
+      match /usage/{memberUid} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(memberUid) && isRoomMember(roomCode);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode) && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(memberUid) &&
+                         request.auth.uid == memberUid &&
+                         incoming().keys().hasAll(['uid', 'memberUids', 'enc', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['uid', 'memberUids', 'enc', 'updatedAt']) &&
+                         isValidEncryptedSlot(incoming(), memberUid, 32768) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         isRoomMember(roomCode);
+
+        allow update: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(memberUid) &&
+                         request.auth.uid == memberUid &&
+                         incoming().uid == existing().uid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'enc', 'updatedAt']) &&
+                         isValidEncryptedSlot(incoming(), memberUid, 32768) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         isRoomMember(roomCode);
+
+        allow delete: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(memberUid) &&
+                         request.auth.uid == memberUid;
+      }
+
+      match /controls/{targetUid} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(targetUid) && isRoomMember(roomCode);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode) && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(targetUid) &&
+                         incoming().keys().hasAll(['targetUid', 'memberUids', 'syncEnabled', 'updatedBy', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['targetUid', 'memberUids', 'syncEnabled', 'updatedBy', 'updatedAt']) &&
+                         isValidSyncControl(incoming(), targetUid) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         (targetUid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.memberUids) &&
+                         isRoomMember(roomCode);
+
+        allow update: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(targetUid) &&
+                         incoming().targetUid == existing().targetUid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'syncEnabled', 'updatedBy', 'updatedAt']) &&
+                         isValidSyncControl(incoming(), targetUid) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         isRoomMember(roomCode);
+
+        allow delete: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(targetUid) &&
+                         request.auth.uid == targetUid;
+      }
+    }
+
+    match /app_config/{docId} {
+      allow get: if docId == 'release' || docId == 'popup_ad';
+      allow list: if false;
+      allow create, update: if isPublisher() &&
+                               (
+                                 (docId == 'release' && isValidReleaseConfig(incoming())) ||
+                                 (docId == 'popup_ad' && isValidPopupAdConfig(incoming()))
+                               );
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isPublisher());
+      allow list: if isPublisher();
+      allow create: if isSignedIn() &&
+                       (request.auth.uid == uid || isPublisher()) &&
+                       incoming().keys().hasAll(['uid', 'username', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'username', 'displayName', 'createdAt', 'updatedAt', 'blocked']) &&
+                       incoming().uid == uid &&
+                       isValidUsername(incoming().username) &&
+                       incoming().displayName is string &&
+                       incoming().displayName.size() <= 60 &&
+                       (
+                         !('blocked' in incoming()) ||
+                         (
+                           incoming().blocked is bool &&
+                           (isPublisher() || incoming().blocked == false)
+                         )
+                       ) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       (request.auth.uid == uid || isPublisher()) &&
+                       (isPublisher() || existing().get('blocked', false) == false) &&
+                       incoming().keys().hasAll(['uid', 'username', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'username', 'displayName', 'createdAt', 'updatedAt', 'blocked']) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUsername(incoming().username) &&
+                       incoming().displayName is string &&
+                       incoming().displayName.size() <= 60 &&
+                       (
+                         !('blocked' in incoming()) ||
+                         incoming().blocked is bool
+                       ) &&
+                       (
+                         isPublisher() ||
+                         !('blocked' in incoming().diff(existing()).affectedKeys())
+                       ) &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if isPublisher();
+      allow create: if isSignedIn() &&
+                       isValidUsername(username) &&
+                       incoming().keys().hasAll(['uid', 'username', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'username', 'createdAt']) &&
+                       (incoming().uid == request.auth.uid || isPublisher()) &&
+                       incoming().username == username &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && (existing().uid == request.auth.uid || isPublisher());
+    }
+
+    match /friendships/{pairId} {
+      allow get: if isSignedIn() &&
+                    isValidPairId(pairId) &&
+                    (resource == null || (request.auth.uid in existing().uids));
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.uids);
+
+      allow create: if isSignedIn() &&
+                       isValidPairId(pairId) &&
+                       incoming().keys().hasAll(['uids', 'requesterUid', 'recipientUid', 'requesterUsername', 'recipientUsername', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uids', 'requesterUid', 'recipientUid', 'requesterUsername', 'recipientUsername', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidFriendship(incoming()) &&
+                       pairId == (incoming().uids[0] + '_' + incoming().uids[1]) &&
+                       incoming().requesterUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                       exists(/databases/$(database)/documents/users/$(incoming().recipientUid));
+
+      allow update: if isSignedIn() &&
+                       isValidPairId(pairId) &&
+                       isValidFriendship(incoming()) &&
+                       existing().status == 'PENDING' &&
+                       incoming().status == 'ACCEPTED' &&
+                       request.auth.uid == existing().recipientUid &&
+                       incoming().uids == existing().uids &&
+                       incoming().requesterUid == existing().requesterUid &&
+                       incoming().recipientUid == existing().recipientUid &&
+                       incoming().requesterUsername == existing().requesterUsername &&
+                       incoming().recipientUsername == existing().recipientUsername &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidPairId(pairId) &&
+                       (request.auth.uid in existing().uids);
+    }
+
+    match /bookshelves/{ownerUid} {
+      allow get: if isSignedIn() &&
+                    isValidId(ownerUid) &&
+                    (request.auth.uid == ownerUid || isAcceptedFriendOf(ownerUid));
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(ownerUid) &&
+                       request.auth.uid == ownerUid &&
+                       incoming().keys().hasAll(['ownerUid', 'books', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'books', 'updatedAt']) &&
+                       isValidBookshelf(incoming(), ownerUid);
+
+      allow update: if isSignedIn() &&
+                       isValidId(ownerUid) &&
+                       request.auth.uid == ownerUid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['books', 'updatedAt']) &&
+                       isValidBookshelf(incoming(), ownerUid);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(ownerUid) &&
+                       request.auth.uid == ownerUid;
+    }
+  }
+}

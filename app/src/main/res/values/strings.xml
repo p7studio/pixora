@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Pixora</string>
+    <string name="library_subtitle">PRIVATE ARCHIVE &amp; READING LEDGER</string>
+    <string name="search_books_hint">Search volumes by title or author…</string>
+    <string name="add_volume_cd">Add a volume to shelf</string>
+    <string name="open_menu_cd">Open navigation menu</string>
+    <string name="folio_crest_cd">Pixora emblem</string>
+    <string name="app_version_number">6</string>
+    <string name="app_created_date">25 November</string>
+    <string name="founded_by_label">Founded by P7 Studio</string>
+    <string name="reach_support_note">Need assistance? Please reach out to the person who shared this app with you for support.</string>
+    <string name="sync_notification_channel_name">Study Session Sync</string>
+    <string name="sync_notification_channel_desc">Background reading session sync status</string>
+    <string name="sync_notification_title">Pixora • Study Session Active</string>
+    <string name="sync_notification_text">Encrypted study room sync is active</string>
+    <string name="update_notification_channel_name">App Updates</string>
+    <string name="update_notification_channel_desc">Alerts when a new Pixora APK or mandatory update is available</string>
+    <string name="updates_tab_title">Updates</string>
+    <string name="updates_tab_subtitle">VERSION CHECK &amp; RELEASE NOTES</string>
+    <string name="profile_title">Profile</string>
+    <string name="profile_subtitle">ACCOUNT &amp; UNIQUE USERNAME</string>
+</resources>
